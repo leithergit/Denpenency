@@ -1,0 +1,95 @@
+// dialogs.rc2 - resources fragment, #included by app.rc. Owned by T13.
+// Reserved ID range: 1000-1999 (see dialogs_ids.h). Keep this file free of manifest/version/menu resources.
+// All sizes are dialog units (DS_SHELLFONT, Segoe UI 9) so the layout scales with the DPI.
+
+IDD_SETTINGS DIALOGEX 0, 0, 262, 196
+STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Settings"
+FONT 9, "Segoe UI", 400, 0, 1
+BEGIN
+    GROUPBOX        "Tree build behaviour", IDC_STATIC, 7, 6, 248, 52
+    CONTROL         "&Child only", IDC_SET_TREE_CHILD, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 15, 18, 232, 10
+    CONTROL         "Recursive on &direct imports only", IDC_SET_TREE_DIRECT, "Button", BS_AUTORADIOBUTTON, 15, 30, 232, 10
+    CONTROL         "&Recursive", IDC_SET_TREE_RECURSIVE, "Button", BS_AUTORADIOBUTTON, 15, 42, 232, 10
+    GROUPBOX        "Display", IDC_STATIC, 7, 62, 248, 40
+    CONTROL         "&Undecorate C++ names", IDC_SET_UNDECORATE, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 15, 74, 232, 10
+    CONTROL         "Show full &paths", IDC_SET_FULLPATHS, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 15, 86, 232, 10
+    GROUPBOX        "List font", IDC_STATIC, 7, 106, 248, 32
+    LTEXT           "", IDC_SET_FONT_TEXT, 15, 120, 130, 10, SS_ENDELLIPSIS | SS_NOPREFIX
+    PUSHBUTTON      "Choose &font...", IDC_SET_FONT_CHOOSE, 150, 117, 56, 14
+    PUSHBUTTON      "D&efault", IDC_SET_FONT_DEFAULT, 209, 117, 40, 14
+    GROUPBOX        "External PE viewer", IDC_STATIC, 7, 142, 248, 32
+    EDITTEXT        IDC_SET_VIEWER_EDIT, 15, 155, 190, 14, ES_AUTOHSCROLL
+    PUSHBUTTON      "&Browse...", IDC_SET_VIEWER_BROWSE, 209, 155, 40, 14
+    DEFPUSHBUTTON   "OK", IDOK, 150, 177, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 205, 177, 50, 14
+END
+
+IDD_SEARCHFOLDERS DIALOGEX 0, 0, 294, 206
+STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
+CAPTION "Search Folders"
+FONT 9, "Segoe UI", 400, 0, 1
+BEGIN
+    LTEXT           "Additional folders searched for dependencies, in this order:", IDC_SF_HINT, 7, 7, 276, 10
+    LISTBOX         IDC_SF_LIST, 7, 19, 216, 107, LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_BORDER | WS_VSCROLL | WS_HSCROLL | WS_TABSTOP
+    PUSHBUTTON      "&Add...", IDC_SF_ADD, 229, 19, 54, 14
+    PUSHBUTTON      "&Remove", IDC_SF_REMOVE, 229, 37, 54, 14
+    PUSHBUTTON      "Move &up", IDC_SF_UP, 229, 55, 54, 14
+    PUSHBUTTON      "Move &down", IDC_SF_DOWN, 229, 73, 54, 14
+    LTEXT           "&Working directory (empty = directory of the analysed file):", IDC_SF_WORKDIR_LABEL, 7, 134, 276, 10
+    EDITTEXT        IDC_SF_WORKDIR_EDIT, 7, 146, 216, 14, ES_AUTOHSCROLL
+    PUSHBUTTON      "Brows&e...", IDC_SF_WORKDIR_BROWSE, 229, 146, 54, 14
+    DEFPUSHBUTTON   "OK", IDOK, 172, 179, 54, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 229, 179, 54, 14
+END
+
+IDD_PROPERTIES DIALOGEX 0, 0, 304, 236
+STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
+CAPTION "Properties"
+FONT 9, "Segoe UI", 400, 0, 1
+BEGIN
+    LTEXT           "", IDC_PROP_PATH, 7, 7, 286, 10, SS_PATHELLIPSIS | SS_NOPREFIX
+    CONTROL         "", IDC_PROP_LIST, "SysListView32", LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOSORTHEADER | WS_BORDER | WS_TABSTOP, 7, 20, 286, 183
+    PUSHBUTTON      "&Copy", IDC_PROP_COPY, 7, 209, 50, 14
+    DEFPUSHBUTTON   "Close", IDOK, 243, 209, 50, 14
+END
+
+// T31a: "Dependency tree icons" legend. Each IDC_ABOUT_LEG_* is an SS_OWNERDRAW static painted (CAboutDlg::OnDrawItem)
+// from the module tree's own image list (Icons::CreateTreeImages), followed by its caption.
+IDD_ABOUT DIALOGEX 0, 0, 320, 258
+STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "About"
+FONT 9, "Segoe UI", 400, 0, 1
+BEGIN
+    LTEXT           "", IDC_ABOUT_TITLE, 14, 12, 292, 12, SS_NOPREFIX
+    LTEXT           "", IDC_ABOUT_VERSION, 14, 28, 292, 10, SS_NOPREFIX
+    LTEXT           "", IDC_ABOUT_INFO, 14, 44, 292, 28, SS_NOPREFIX
+    LTEXT           "Settings file:", IDC_STATIC, 14, 76, 292, 10, SS_NOPREFIX
+    EDITTEXT        IDC_ABOUT_INI, 14, 88, 292, 36, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+    GROUPBOX        "Dependency tree icons", IDC_STATIC, 7, 130, 306, 102
+    CONTROL         "", IDC_ABOUT_LEG_EXE, "Static", SS_OWNERDRAW, 15, 143, 12, 12
+    LTEXT           "Executable (.exe)", IDC_STATIC, 31, 144, 126, 10, SS_NOPREFIX
+    CONTROL         "", IDC_ABOUT_LEG_DLL, "Static", SS_OWNERDRAW, 15, 157, 12, 12
+    LTEXT           "Dynamic-link library (DLL)", IDC_STATIC, 31, 158, 126, 10, SS_NOPREFIX
+    CONTROL         "", IDC_ABOUT_LEG_KNOWNDLL, "Static", SS_OWNERDRAW, 15, 171, 12, 12
+    LTEXT           "KnownDLLs system module", IDC_STATIC, 31, 172, 126, 10, SS_NOPREFIX
+    CONTROL         "", IDC_ABOUT_LEG_APISET, "Static", SS_OWNERDRAW, 15, 185, 12, 12
+    LTEXT           "API set (virtual or redirected)", IDC_STATIC, 31, 186, 126, 10, SS_NOPREFIX
+    CONTROL         "", IDC_ABOUT_LEG_SXS, "Static", SS_OWNERDRAW, 15, 199, 12, 12
+    LTEXT           "Side-by-side (SxS) assembly", IDC_STATIC, 31, 200, 126, 10, SS_NOPREFIX
+    CONTROL         "", IDC_ABOUT_LEG_DOTNET, "Static", SS_OWNERDRAW, 15, 213, 12, 12
+    LTEXT           "Managed (.NET) module", IDC_STATIC, 31, 214, 126, 10, SS_NOPREFIX
+    CONTROL         "", IDC_ABOUT_LEG_MISSING, "Static", SS_OWNERDRAW, 163, 143, 12, 12
+    LTEXT           "Module not found", IDC_STATIC, 179, 144, 128, 10, SS_NOPREFIX
+    CONTROL         "", IDC_ABOUT_LEG_MISMATCH, "Static", SS_OWNERDRAW, 163, 157, 12, 12
+    LTEXT           "Wrong CPU architecture", IDC_STATIC, 179, 158, 128, 10, SS_NOPREFIX
+    CONTROL         "", IDC_ABOUT_LEG_BADPE, "Static", SS_OWNERDRAW, 163, 171, 12, 12
+    LTEXT           "Found, but unreadable/invalid", IDC_STATIC, 179, 172, 128, 10, SS_NOPREFIX
+    CONTROL         "", IDC_ABOUT_LEG_CYCLE, "Static", SS_OWNERDRAW, 163, 185, 12, 12
+    LTEXT           "Import cycle (not expandable)", IDC_STATIC, 179, 186, 128, 10, SS_NOPREFIX
+    CONTROL         "", IDC_ABOUT_LEG_SEEN, "Static", SS_OWNERDRAW, 163, 199, 12, 12
+    LTEXT           "Gray: already shown elsewhere", IDC_STATIC, 179, 200, 128, 10, SS_NOPREFIX
+    CONTROL         "", IDC_ABOUT_LEG_DELAY, "Static", SS_OWNERDRAW, 163, 213, 12, 12
+    LTEXT           "Clock badge: delay-load import", IDC_STATIC, 179, 214, 128, 10, SS_NOPREFIX
+    DEFPUSHBUTTON   "OK", IDOK, 263, 238, 50, 14
+END

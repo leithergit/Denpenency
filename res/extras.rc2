@@ -1,0 +1,45 @@
+// extras.rc2 - resources fragment, #included by app.rc. Owned by T14.
+// Reserved ID range: 2000-2999 (see extras_ids.h). Keep this file free of manifest/version/menu resources.
+// Modeless viewers (Problems, Manifest, API Set Schema, Known DLLs) are resizable (WTL::CDialogResize);
+// layout in dialog units only.
+
+#ifndef IDC_STATIC
+#define IDC_STATIC (-1)
+#endif
+
+IDD_X_TEXT DIALOGEX 0, 0, 380, 240
+STYLE DS_SHELLFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
+CAPTION "Viewer"
+FONT 9, "Segoe UI", 400, 0, 1
+BEGIN
+    LTEXT           "", IDC_X_INFO, 7, 7, 366, 10, SS_NOPREFIX | SS_ENDELLIPSIS
+    EDITTEXT        IDC_X_EDIT, 7, 20, 366, 195, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | ES_AUTOHSCROLL | WS_VSCROLL | WS_HSCROLL | WS_TABSTOP
+    PUSHBUTTON      "&Copy", IDC_X_COPY, 259, 221, 54, 14
+    DEFPUSHBUTTON   "Close", IDCANCEL, 319, 221, 54, 14
+END
+
+IDD_X_LIST DIALOGEX 0, 0, 400, 260
+STYLE DS_SHELLFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
+CAPTION "Viewer"
+FONT 9, "Segoe UI", 400, 0, 1
+BEGIN
+    LTEXT           "", IDC_X_INFO, 7, 7, 386, 10, SS_NOPREFIX | SS_ENDELLIPSIS
+    LTEXT           "&Filter:", IDC_X_FILTER_LABEL, 7, 22, 24, 10
+    EDITTEXT        IDC_X_FILTER, 34, 20, 180, 12, ES_AUTOHSCROLL
+    CONTROL         "", IDC_X_LIST, "SysListView32", LVS_REPORT | LVS_SHOWSELALWAYS | LVS_OWNERDATA | LVS_SINGLESEL | WS_BORDER | WS_TABSTOP, 7, 36, 386, 200
+    PUSHBUTTON      "&Copy", IDC_X_COPY, 279, 241, 54, 14
+    DEFPUSHBUTTON   "Close", IDCANCEL, 339, 241, 54, 14
+END
+
+IDD_X_FIND DIALOGEX 0, 0, 230, 70
+STYLE DS_SHELLFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Find in Tree"
+FONT 9, "Segoe UI", 400, 0, 1
+BEGIN
+    LTEXT           "Fi&nd what:", IDC_X_FIND_LABEL, 7, 9, 40, 10
+    EDITTEXT        IDC_X_FIND_TEXT, 50, 7, 116, 12, ES_AUTOHSCROLL
+    CONTROL         "Match &path", IDC_X_FIND_PATH, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 50, 24, 80, 10
+    DEFPUSHBUTTON   "&Find Next", IDC_X_FIND_NEXT, 173, 7, 50, 14
+    PUSHBUTTON      "Close", IDCANCEL, 173, 24, 50, 14
+    LTEXT           "", IDC_X_FIND_MSG, 7, 52, 216, 10, SS_NOPREFIX | SS_ENDELLIPSIS
+END

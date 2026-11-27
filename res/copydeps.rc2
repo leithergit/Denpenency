@@ -1,0 +1,37 @@
+// copydeps.rc2 - resources fragment, #included by app.rc. Owned by T21 ("Copy All Dependencies to Folder").
+// Reserved ID range: 5000-5099 (see copydeps_ids.h). Keep this file free of manifest/version/menu resources.
+// Layout in dialog units only (scales with the DPI). One dialog for the whole command: options -> progress -> summary.
+
+#ifndef IDC_STATIC
+#define IDC_STATIC (-1)
+#endif
+
+IDD_COPYDEPS DIALOGEX 0, 0, 330, 322
+STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Copy All Dependencies to Folder"
+FONT 9, "Segoe UI", 400, 0, 1
+BEGIN
+    LTEXT           "Document:", IDC_CD_SOURCE_LABEL, 7, 8, 44, 10
+    EDITTEXT        IDC_CD_SOURCE, 52, 7, 271, 11, ES_AUTOHSCROLL | ES_READONLY | NOT WS_BORDER | NOT WS_TABSTOP
+    LTEXT           "&Destination folder:", IDC_CD_FOLDER_LABEL, 7, 23, 200, 10
+    EDITTEXT        IDC_CD_FOLDER, 7, 34, 256, 14, ES_AUTOHSCROLL
+    PUSHBUTTON      "&Browse...", IDC_CD_BROWSE, 269, 34, 54, 14
+    CONTROL         "Include &VC/MFC runtime libraries (VCRuntime: vcruntime, msvcp, MFC, ATL, UCRT ...)", IDC_CD_VCRUNTIME, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 7, 55, 316, 10
+    CONTROL         "Include Windows &system libraries (under %WINDIR%, KnownDLLs, API sets)", IDC_CD_SYSTEM, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 7, 67, 316, 10
+    CONTROL         "Include the &main file", IDC_CD_ROOT, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 7, 79, 316, 10
+    CONTROL         "Include d&elay-load dependencies", IDC_CD_DELAY, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 7, 91, 316, 10
+    GROUPBOX        "If a file of the same name is already in the folder", IDC_CD_CONFLICT_GROUP, 7, 105, 316, 27
+    CONTROL         "S&kip", IDC_CD_SKIP, "Button", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 15, 117, 60, 10
+    CONTROL         "&Overwrite", IDC_CD_OVERWRITE, "Button", BS_AUTORADIOBUTTON, 80, 117, 70, 10
+    CONTROL         "&Rename (name (2).dll)", IDC_CD_RENAME, "Button", BS_AUTORADIOBUTTON, 155, 117, 160, 10
+    // T33g (review_T33 S4): a read-only multi-line EDIT (word wrap, vertical scroll bar) instead of a static: the worst
+    // combination of notes scrolls instead of being clipped; same place and size, the dialog does not grow.
+    EDITTEXT        IDC_CD_PREVIEW, 7, 137, 316, 72, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | NOT WS_BORDER | WS_TABSTOP
+    LTEXT           "", IDC_CD_STATUS, 7, 212, 316, 10, SS_NOPREFIX | SS_ENDELLIPSIS
+    CONTROL         "", IDC_CD_PROGRESS, "msctls_progress32", WS_BORDER, 7, 224, 316, 8
+    // T33g (review_T33 S6c): no horizontal scrolling - long Warning / Note lines wrap at the box width (as Load Test)
+    EDITTEXT        IDC_CD_REPORT, 7, 236, 316, 60, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON      "Copy Re&port", IDC_CD_COPYREPORT, 7, 301, 60, 14
+    DEFPUSHBUTTON   "&Copy", IDOK, 209, 301, 54, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 269, 301, 54, 14
+END

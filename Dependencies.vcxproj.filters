@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="src">
+      <UniqueIdentifier>{A1000000-0000-4000-8000-000000000001}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\core">
+      <UniqueIdentifier>{A1000000-0000-4000-8000-000000000002}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\ui">
+      <UniqueIdentifier>{A1000000-0000-4000-8000-000000000003}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\util">
+      <UniqueIdentifier>{A1000000-0000-4000-8000-000000000005}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="res">
+      <UniqueIdentifier>{A1000000-0000-4000-8000-000000000004}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="res\toolbar">
+      <UniqueIdentifier>{A1000000-0000-4000-8000-000000000006}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <!-- Wildcards mirror Dependencies.vcxproj: new files are picked up automatically. -->
+  <ItemGroup>
+    <ClCompile Include="src\core\*.cpp">
+      <Filter>src\core</Filter>
+    </ClCompile>
+    <ClInclude Include="src\core\*.h">
+      <Filter>src\core</Filter>
+    </ClInclude>
+    <ClCompile Include="src\ui\*.cpp">
+      <Filter>src\ui</Filter>
+    </ClCompile>
+    <ClInclude Include="src\ui\*.h">
+      <Filter>src\ui</Filter>
+    </ClInclude>
+    <ClCompile Include="src\util\*.cpp">
+      <Filter>src\util</Filter>
+    </ClCompile>
+    <ClInclude Include="src\util\*.h">
+      <Filter>src\util</Filter>
+    </ClInclude>
+    <ClInclude Include="res\*.h">
+      <Filter>res</Filter>
+    </ClInclude>
+    <ResourceCompile Include="res\app.rc">
+      <Filter>res</Filter>
+    </ResourceCompile>
+    <None Include="res\*.rc2">
+      <Filter>res</Filter>
+    </None>
+    <None Include="res\app.ico">
+      <Filter>res</Filter>
+    </None>
+    <None Include="res\app.manifest">
+      <Filter>res</Filter>
+    </None>
+    <None Include="res\toolbar\*.ico">
+      <Filter>res\toolbar</Filter>
+    </None>
+    <None Include="res\toolbar\*.rc2">
+      <Filter>res\toolbar</Filter>
+    </None>
+    <None Include="res\toolbar\*.h">
+      <Filter>res\toolbar</Filter>
+    </None>
+  </ItemGroup>
+</Project>

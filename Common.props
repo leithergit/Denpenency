@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Common.props - shared settings for Dependencies.vcxproj (Dependencies.exe).
+  Imported AFTER Microsoft.Cpp.props. The vcxproj sets PlatformToolset=v143 / ConfigurationType itself and pins v143
+  again via DW32Toolset.props (which survives a Visual Studio 2026 retarget of the literal element); this file
+  verifies it in target DW32CheckToolset.
+
+  Policy:
+    * C++20 (/std:c++20), static CRT (/MT, /MTd), STL allowed, no RTTI, Unicode W APIs
+    * minimum OS = Windows 7 SP1 (_WIN32_WINNT=0x0601, subsystem version 6.01)
+    * toolset MUST be v143 (MSVC 14.3x / 14.4x). v145 (14.5x) STL does not support Win7.
+    * only classic import libs; never onecore/mincore/WindowsApp/api-ms-win-* umbrella libs
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+  <PropertyGroup>
+    <DW32Root>$(MSBuildThisFileDirectory)</DW32Root>
+    <OutDir>$(DW32Root)bin\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(DW32Root)obj\$(Platform)\$(Configuration)\$(ProjectName)\</IntDir>
+    <GenerateManifest>false</GenerateManifest>
+    <EmbedManifest>false</EmbedManifest>
+    <!-- Always false: /GUARD:CF (below) is incompatible with incremental linking (LNK4075). -->
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <RuntimeTypeInfo>false</RuntimeTypeInfo>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <BufferSecurityCheck>true</BufferSecurityCheck>
+      <ControlFlowGuard>Guard</ControlFlowGuard>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <SDLCheck>true</SDLCheck>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(DW32Root)src;$(DW32Root)res;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <ObjectFileName>$(IntDir)%(RelativeDir)</ObjectFileName>
+      <PreprocessorDefinitions>UNICODE;_UNICODE;_WIN32_WINNT=0x0601;WINVER=0x0601;NTDDI_VERSION=0x06010000;NOMINMAX;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ResourceCompile>
+      <Culture>0x0409</Culture>
+      <PreprocessorDefinitions>UNICODE;_UNICODE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(DW32Root)res;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <Link>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <GenerateManifest>false</GenerateManifest>
+      <MinimumRequiredVersion>6.01</MinimumRequiredVersion>
+      <RandomizedBaseAddress>true</RandomizedBaseAddress>
+      <DataExecutionPrevention>true</DataExecutionPrevention>
+      <!-- /PDBALTPATH:%_PDB%: the debug directory records only the PDB file name, not the build machine path. -->
+      <AdditionalOptions>/DEPENDENTLOADFLAG:0x800 /GUARD:CF /PDBALTPATH:%_PDB% %(AdditionalOptions)</AdditionalOptions>
+      <!-- Replaces (does not inherit) the default lib list: classic system import libs only. -->
+      <AdditionalDependencies>kernel32.lib;user32.lib;gdi32.lib;comctl32.lib;comdlg32.lib;shell32.lib;advapi32.lib;ole32.lib;uxtheme.lib;version.lib;shlwapi.lib</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
+    <ClCompile>
+      <Optimization>Disabled</Optimization>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
+  <ItemDefinitionGroup Condition="'$(Configuration)'!='Debug'">
+    <ClCompile>
+      <Optimization>MaxSpeed</Optimization>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemDefinitionGroup Condition="'$(Platform)'=='Win32'">
+    <Link>
+      <LargeAddressAware>true</LargeAddressAware>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <!-- Guard rails: also enforced for IDE builds, not only build.ps1. -->
+  <Target Name="DW32CheckToolset" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(PlatformToolset)'!='v143'"
+           Text="Dependencies requires PlatformToolset v143 (Win7-compatible STL), got '$(PlatformToolset)'." />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(VCToolsVersion)', '^14\.[34][0-9]\.'))"
+           Text="Dependencies requires MSVC 14.3x/14.4x (v143); VCToolsVersion='$(VCToolsVersion)'. Do NOT use v145/14.5x (STL dropped Win7)." />
+    <Message Importance="high" Text="DW32: PlatformToolset=$(PlatformToolset) VCToolsVersion=$(VCToolsVersion) $(Configuration)|$(Platform)" />
+  </Target>
+
+</Project>

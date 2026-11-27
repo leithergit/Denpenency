@@ -1,0 +1,22 @@
+Windows Template Library (WTL) - vendored copy (header-only)
+
+Version      : WTL 10.01 Release (_WTL_VER 0x1001), released 2026-03-01
+               ("2026 update for Visual Studio 2022/2026 and bug fixes")
+Official home: https://sourceforge.net/projects/wtl/
+Download URL : https://sourceforge.net/projects/wtl/files/WTL%2010/WTL%2010.01%20Release/WTL10_01_Release.zip/download
+Archive      : WTL10_01_Release.zip, 714706 bytes
+SHA256       : 1a62ea728d088c7c5c7cfc76db445e5c9f04923f92cadcf27b5d7678d85826a2
+SHA1         : 7d871b5947f7bb2139f719b59eb1fbbac2c59bf1  (matches SourceForge listing)
+MD5          : 418293151e94f15928444dc55b85c80c          (matches SourceForge listing)
+Downloaded   : 2026-11-12
+License      : Microsoft Public License (MS-PL), see LICENSE (copied from MS-PL.txt in the archive)
+
+Contents taken from the archive:
+  Include\*.h  -> include\   (20 headers, unmodified)
+  MS-PL.txt    -> LICENSE
+Not taken: AppWizard\, Samples\, ReadMe.html (no script/program from the archive was run).
+
+Rules:
+  * Do not edit these headers; upgrade by replacing the whole include\ directory and this file.
+  * Requires ATL headers + atls.lib from the v143 toolset (static ATL; never define _ATL_DLL).
+  * Never define _WTL_DPI_SUPPORT (makes CDialogResize call GetDpiForWindow statically -> breaks Win7).

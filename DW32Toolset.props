@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DW32Toolset.props - pins PlatformToolset to v143 (Win7-compatible STL). Do NOT change to v145.
+
+  Imported by Dependencies.vcxproj right AFTER its <PropertyGroup Label="Configuration"> and BEFORE
+  Microsoft.Cpp.props (the only place where PlatformToolset still takes effect).
+  Why a separate file: when Visual Studio 2026 "retargets" a project it rewrites the literal
+  <PlatformToolset> element inside the .vcxproj to v145. A later assignment in this imported file
+  wins, so even after an accepted retarget the build keeps using v143.
+  NOTE: because this file wins, changing "Platform Toolset" in the Visual Studio property page (Configuration
+  Properties > General) has NO effect on the build - the page writes the .vcxproj, this file overrides it. To really
+  change the toolset edit THIS file (and the checks in Common.props / build.ps1 / tools\check_deps.ps1, which pin 14.3x/14.4x).
+  If a retarget did happen: set <PlatformToolset> in Dependencies.vcxproj back to v143 (build.ps1 warns about it).
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Label="Configuration">
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+</Project>

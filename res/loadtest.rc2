@@ -1,0 +1,48 @@
+// loadtest.rc2 - resources fragment, #included by app.rc. Owned by T15.
+// Reserved ID range: 3000-3999 (see loadtest_ids.h). Keep this file free of manifest/version/menu resources.
+// Layout in dialog units only (scales with the DPI); the dialog is resizable through WTL::CDialogResize.
+
+#ifndef IDC_STATIC
+#define IDC_STATIC (-1)
+#endif
+
+IDD_LOADTEST DIALOGEX 0, 0, 380, 250
+STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
+CAPTION "Load Test"
+FONT 9, "Segoe UI", 400, 0, 1
+BEGIN
+    LTEXT           "Target:", IDC_LT_TARGET_LABEL, 7, 8, 52, 10
+    EDITTEXT        IDC_LT_TARGET, 60, 7, 313, 11, ES_AUTOHSCROLL | ES_READONLY | NOT WS_BORDER | NOT WS_TABSTOP
+    LTEXT           "Test process:", IDC_LT_CHILD_LABEL, 7, 21, 52, 10
+    EDITTEXT        IDC_LT_CHILD, 60, 20, 313, 11, ES_AUTOHSCROLL | ES_READONLY | NOT WS_BORDER | NOT WS_TABSTOP
+    LTEXT           "", IDC_LT_STATUS, 7, 35, 366, 10, SS_NOPREFIX | SS_ENDELLIPSIS
+    LTEXT           "", IDC_LT_BREAK, 7, 48, 366, 10, SS_NOPREFIX | SS_ENDELLIPSIS | NOT WS_VISIBLE
+    // T33a: no ES_AUTOHSCROLL / WS_HSCROLL - the multiline edit wraps the report to its width (and again on resize);
+    // the report has one line per paragraph / list item (loadtest::FormatReport)
+    EDITTEXT        IDC_LT_REPORT, 7, 48, 366, 174, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON      "Copy &PID", IDC_LT_COPYPID, 7, 229, 54, 14, NOT WS_VISIBLE | WS_TABSTOP
+    PUSHBUTTON      "&Copy", IDC_LT_COPY, 259, 229, 54, 14
+    DEFPUSHBUTTON   "Cancel", IDCANCEL, 319, 229, 54, 14
+END
+
+// T29c: confirmation before the test (was a MessageBox with the same caption; Cancel is the default button, like
+// MB_DEFBUTTON2). The warning text and the note are sized to their text at run time (LoadTestDlg.cpp FitStatic).
+// IDC_LT_BREAK / IDC_LT_COPYPID in IDD_LOADTEST are shown only when the break option is on (the report moves down).
+// T30a: the "Wait up to [n] seconds" row under the option (edit + up-down, 1-3600) is enabled only while the option is
+// checked for a DLL; it starts at loadtest::kDefaultWaitDebuggerSec every time (not stored).
+IDD_LOADTEST_CONFIRM DIALOGEX 0, 0, 320, 230
+STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Dependencies - Load Test"
+FONT 9, "Segoe UI", 400, 0, 1
+BEGIN
+    ICON            "", IDC_LTC_ICON, 10, 10, 21, 20, SS_ICON
+    LTEXT           "", IDC_LTC_TEXT, 40, 10, 273, 120, SS_NOPREFIX | SS_EDITCONTROL
+    CONTROL         "", IDC_LTC_BREAK, "Button", BS_AUTOCHECKBOX | BS_MULTILINE | BS_TOP | WS_TABSTOP, 40, 136, 273, 20
+    LTEXT           "&Wait up to", IDC_LTC_WAIT_LABEL, 52, 160, 38, 8
+    EDITTEXT        IDC_LTC_WAIT, 92, 158, 36, 12, ES_NUMBER | ES_AUTOHSCROLL | WS_TABSTOP
+    CONTROL         "", IDC_LTC_WAIT_SPIN, "msctls_updown32", UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS, 128, 158, 10, 12
+    LTEXT           "seconds (1-3600)", IDC_LTC_WAIT_RANGE, 132, 160, 100, 8, SS_NOPREFIX
+    LTEXT           "", IDC_LTC_BREAK_NOTE, 52, 176, 261, 30, SS_NOPREFIX
+    PUSHBUTTON      "OK", IDOK, 205, 209, 50, 14, WS_TABSTOP
+    DEFPUSHBUTTON   "Cancel", IDCANCEL, 263, 209, 50, 14, WS_TABSTOP
+END
