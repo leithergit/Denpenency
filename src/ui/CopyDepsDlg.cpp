@@ -15,6 +15,7 @@
 #include "copydeps_ids.h"
 #include "Clipboard.h"
 #include "Settings.h"
+#include "VcRuntimeSets.h"
 #include "core/DepGraph.h"
 #include "core/LoadTest.h"   // loadtest::ErrorText (FormatMessageW)
 #include "core/PeFile.h"
@@ -28,8 +29,10 @@
 #include <shobjidl.h>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <new>
+#include <set>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -105,6 +108,8 @@ std::wstring AsciiLower(const std::string& s)
         w.push_back(static_cast<wchar_t>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : static_cast<unsigned char>(c)));
     return w;
 }
+
+}  // namespace
 
 // "14.51.36231.0" from the file's VS_FIXEDFILEINFO ("" = none). Read-only; the WOW64 form of the path (FileApi below).
 std::wstring FileVersionText(const std::wstring& path)
@@ -201,6 +206,8 @@ std::vector<std::wstring> ListDirs(const std::wstring& dir)
     return out;
 }
 
+namespace {
+
 // The "installationPath" string of a Visual Studio Installer state.json ("" = none / unreadable). Reads at most 16 MB;
 // the text is UTF-8; the JSON escapes \\ \" \/ \n \t and \uXXXX (one UTF-16 unit) are decoded.
 std::wstring InstancePathFromStateJson(const std::wstring& file)
@@ -276,6 +283,8 @@ std::wstring InstancePathFromStateJson(const std::wstring& file)
     return out;
 }
 
+}  // namespace
+
 std::vector<std::wstring> VisualStudioRoots()
 {
     std::vector<std::wstring> roots;
@@ -284,6 +293,17 @@ std::vector<std::wstring> VisualStudioRoots()
         if (!dir.empty() && util::IsAbsolute(dir) && keys.insert(util::NormalizeKey(dir)).second)
             roots.push_back(dir);
     };
+#ifdef _DEBUG
+    // Debug-only test switch: DW32_TEST_VS_ROOTS=<folder>[;<folder>...] REPLACES the search below (an empty value, or
+    // "none", = no Visual Studio installation). Set but empty is told apart from "not set" by the required size (1).
+    if (::GetEnvironmentVariableW(L"DW32_TEST_VS_ROOTS", nullptr, 0) > 0) {
+        const std::wstring v = util::GetEnvVar(L"DW32_TEST_VS_ROOTS");
+        if (::lstrcmpiW(v.c_str(), L"none") != 0)
+            for (const std::wstring& d : util::SplitPathList(v))
+                add(d);
+        return roots;
+    }
+#endif
     for (const wchar_t* env : { L"ProgramW6432", L"ProgramFiles", L"ProgramFiles(x86)" }) {
         const std::wstring pf = util::GetEnvVar(env);
         if (pf.empty())
@@ -303,6 +323,8 @@ std::vector<std::wstring> VisualStudioRoots()
     }
     return roots;
 }
+
+namespace {
 
 struct Vc143Dirs {
     std::wstring crt, mfc;   // "" = not found
@@ -721,6 +743,33 @@ SourceList BuildSourceList(const DepGraph& g, bool incomplete)
     walkApp(false, app);
     walkApp(true, appDirect);
 
+    // VC++ runtime choice (VcRuntimeSets.h): what the application's own modules import from the VC++ 14.x runtime family,
+    // and the highest MSVC linker version among those modules
+    s.rootMachine = rootMachine;
+    std::map<std::wstring, std::pair<std::set<std::string>, std::set<WORD>>> vcNeeds;
+    auto collectVcImports = [&](const PeFile& pe) {
+        bool any = false;
+        for (const PeImportModule& im : pe.Imports()) {
+            const std::wstring dll = AsciiLower(im.dllName);
+            if (!IsVc14RuntimeName(dll))
+                continue;
+            any = true;
+            auto& need = vcNeeds[dll];
+            for (const PeImportFunc& fn : im.funcs) {
+                if (fn.byOrdinal)
+                    need.second.insert(fn.ordinal);
+                else if (!fn.name.empty())
+                    need.first.insert(fn.name);
+            }
+        }
+        const PeInfo& info = pe.Info();
+        if (any && info.majorLinkerVersion == 14) {
+            const unsigned v = 1400u + info.minorLinkerVersion;
+            if (v > s.appLinker)
+                s.appLinker = v;
+        }
+    };
+
     std::unordered_set<std::wstring> seen;
     seen.reserve(n);
     s.files.reserve(n);
@@ -739,6 +788,8 @@ SourceList BuildSourceList(const DepGraph& g, bool incomplete)
             continue;
         if (!seen.insert(util::NormalizeKey(m.path)).second)
             continue;
+        if (m.pe && app[id] && (id == 0 || (!isSystem(m) && !IsVcRuntimeName(m.path))))
+            collectVcImports(*m.pe);
         SourceFile f;
         f.path = m.path;
         f.root = (id == 0);
@@ -770,6 +821,13 @@ SourceList BuildSourceList(const DepGraph& g, bool incomplete)
             f.version = FileVersionText(m.path);
         }
         s.files.push_back(std::move(f));
+    }
+    for (auto& kv : vcNeeds) {
+        VcImport vi;
+        vi.dll = kv.first;
+        vi.names.assign(kv.second.first.begin(), kv.second.first.end());
+        vi.ordinals.assign(kv.second.second.begin(), kv.second.second.end());
+        s.vcImports.push_back(std::move(vi));
     }
     AddUcrtForwarderTarget(g, s, rootMachine, &win7Hit);   // T34d (D1): Windows 7 / 8.1 only, see CopyDepsDlg.h
     // T34f: the SDK replacement before the win7Hit block (independent of it), so that the fwdTarget's imports are known
@@ -1804,12 +1862,37 @@ private:
         return out;
     }
 
+    // The VC++ runtime choice groups for the selection 's' (none with the VCRuntime option off). Start only (S3: the
+    // search reads every candidate file; the preview only tells that a choice may come). Cached for the selection, so a
+    // Start after a cancelled choice does not search again. May throw std::bad_alloc.
+    const std::vector<VcChoice>& VcChoicesFor(const Selection& s, const Options& o)
+    {
+        static const std::vector<VcChoice> kNone;
+        if (!o.vcRuntime)
+            return kNone;
+        if (!m_vcValid || m_vcKey != s.chosen) {
+            m_vcValid = false;
+            const HCURSOR old = ::SetCursor(::LoadCursorW(nullptr, IDC_WAIT));
+            try {
+                m_vcChoices = BuildVcChoices(m_list, s.chosen);
+            } catch (...) {
+                ::SetCursor(old);
+                throw;
+            }
+            ::SetCursor(old);
+            m_vcKey = s.chosen;
+            m_vcValid = true;
+        }
+        return m_vcChoices;
+    }
+
     // "N file(s) will be copied." + what is left out + the same-name hint.
     void UpdatePreview()
     {
         bool any = false;
         try {
-            const Selection s = Select(m_list, ReadOptions());
+            const Options opt = ReadOptions();
+            const Selection s = Select(m_list, opt);
             any = !s.chosen.empty();
             std::wstring t = !any ? std::wstring(L"Nothing to copy with these options.")
                            : s.vcChosen ? util::Format(L"%zu file(s) will be copied (%zu VC/MFC runtime).", s.chosen.size(),
@@ -1842,6 +1925,11 @@ private:
                 t += std::wstring(L"\r\n") + (m_list.ucrtRedistUnreadable ? kUcrtUnreadableShort : kUcrtMissingShort);
             if (m_list.ucrtdFwdMissing && UcrtdChosen(s))
                 t += std::wstring(L"\r\n") + kUcrtdMissingShort;
+            // the VC++ runtime choice: searched and asked when the copy starts (S3: no file access here; the count above
+            // and the Windows 7 line below are for the current files)
+            if (opt.vcRuntime && HasVcChoiceGroup(m_list, s.chosen))
+                t += L"\r\nVC++ 14.x runtime: when this computer has several versions of it, you choose one when the "
+                     L"copy starts (the chosen set replaces these runtime files and may add files it needs).";
             const std::vector<Win7Hit> hits = Win7Hits(s, s.chosen);
             if (!hits.empty()) {
                 std::wstring names;
@@ -1931,11 +2019,35 @@ private:
         }
         folder = TrimSlash(util::StripLongPrefix(folder));
         bool isFile = false;
-        if (!DirectoryExists(folder, &isFile)) {
-            if (isFile) {
-                SetStatus((L"Not a folder: " + folder).c_str());
+        const bool exists = DirectoryExists(folder, &isFile);
+        if (!exists && isFile) {
+            SetStatus((L"Not a folder: " + folder).c_str());
+            return;
+        }
+        const Options opt = ReadOptions();
+        Selection sel = Select(m_list, opt);
+        if (sel.chosen.empty()) {
+            UpdatePreview();
+            return;
+        }
+        // The VC++ runtime choice (VcRuntimeSets.h): asked before anything is created or copied; Cancel starts nothing
+        // and keeps this dialog in its options state. Release first, then Debug.
+        const std::vector<VcChoice> choices = VcChoicesFor(sel, opt);
+        std::vector<std::pair<size_t, size_t>> picks;   // (index into 'choices', the chosen set)
+        for (size_t k = 0; k < choices.size(); ++k) {
+            if (!choices[k].NeedsDialog())
+                continue;
+            size_t idx = 0;
+            const bool ok = ShowVcChoice(m_hWnd, m_list, choices[k], &idx);
+            if (m_closePending && *m_closePending)
+                return;
+            if (!ok) {
+                SetStatus(L"Cancelled: nothing was copied.");
                 return;
             }
+            picks.emplace_back(k, idx);
+        }
+        if (!exists) {
             // MB_OKCANCEL (not YES/NO): the frame's close logic can cancel it with WM_CLOSE
             const int a = ::MessageBoxW(m_hWnd, (L"The folder does not exist:\n" + folder + L"\n\nCreate it?").c_str(),
                                         kCaption, MB_OKCANCEL | MB_ICONQUESTION);
@@ -1952,28 +2064,42 @@ private:
         Settings::SetString(kIniSection, kIniLastFolder, folder.c_str());   // remembered for the next time
         this->SetDlgItemText(IDC_CD_FOLDER, folder.c_str());
 
-        const Options opt = ReadOptions();
-        const Selection sel = Select(m_list, opt);
-        if (sel.chosen.empty()) {
-            UpdatePreview();
-            return;
+        // the chosen VC++ runtime sets replace the graph's files of the family (in a copy of the list)
+        SourceList eff;
+        std::vector<VcUsed> vcUsed;
+        if (!picks.empty()) {
+            eff = m_list;
+            for (const auto& p : picks) {
+                ApplyVcSet(eff, choices[p.first], p.second);
+                VcUsed u;
+                u.debug = choices[p.first].debug;
+                u.line = VcSetSummary(choices[p.first], p.second);
+                vcUsed.push_back(std::move(u));
+            }
+            sel = Select(eff, opt);
         }
+        const SourceList& list = picks.empty() ? m_list : eff;
         auto job = std::make_shared<Job>();
         job->folder = folder;
         job->conflict = opt.conflict;
         static volatile LONG s_runs = 0;   // UI thread only; Interlocked anyway (cheap)
         job->runId = ::InterlockedIncrement(&s_runs);
-        job->allAccess.reserve(m_list.files.size());
-        job->sourceKeys.reserve(m_list.files.size() * 2);
-        for (const SourceFile& f : m_list.files) {
+        job->allAccess.reserve(list.files.size() + (picks.empty() ? 0 : m_list.files.size()));
+        job->sourceKeys.reserve(job->allAccess.capacity() * 2);
+        auto addSource = [&](const SourceFile& f) {
             job->allAccess.push_back(FileApi(f.path));
             job->sourceKeys.insert(util::NormalizeKey(f.path));
             job->sourceKeys.insert(util::NormalizeKey(util::StripLongPrefix(job->allAccess.back())));   // Sysnative form
-        }
+        };
+        for (const SourceFile& f : list.files)
+            addSource(f);
+        if (!picks.empty())   // the replaced graph files stay protected (never overwritten), after the list's own entries
+            for (const SourceFile& f : m_list.files)
+                addSource(f);
         job->sources.reserve(sel.chosen.size());
         job->access.reserve(sel.chosen.size());
         for (size_t i : sel.chosen) {
-            job->sources.push_back(m_list.files[i].path);
+            job->sources.push_back(list.files[i].path);
             job->access.push_back(job->allAccess[i]);
         }
         job->results.resize(job->sources.size());
@@ -2002,6 +2128,11 @@ private:
         }
         m_phase = Phase::Running;
         m_out.ran = true;
+        m_vcUsed = std::move(vcUsed);
+        if (!picks.empty()) {
+            m_list = std::move(eff);   // m_sel's indices are into it ('list' is not used below)
+            m_vcValid = false;
+        }
         static const int kOptionCtrls[] = { IDC_CD_FOLDER, IDC_CD_BROWSE, IDC_CD_VCRUNTIME, IDC_CD_SYSTEM, IDC_CD_ROOT,
                                             IDC_CD_DELAY, IDC_CD_SKIP, IDC_CD_OVERWRITE, IDC_CD_RENAME, IDOK };
         for (int id : kOptionCtrls)
@@ -2135,6 +2266,177 @@ private:
         return 0;
     }
 
+    // review_T36 M1: the "VC++ runtime" line(s) of the summary, each followed by a Warning block for the files of the
+    // chosen set that were NOT written under their own name (Skip: the folder has a file of that name; the folder holds
+    // the analysed program's own file - never overwritten, see Job::sourceKeys; Rename: "name (2).dll", which the
+    // loader never uses; failed; cancelled; overwritten later by another file of that name). A file the folder already
+    // has in the same version and size as the set's file counts as applied. Not 'abandoned': the folder's file of that
+    // name is read for its version and its Windows 7 state. Every name counts once.
+    // review_T36 N1: when a group has files of the set in the folder (written now, or there already) AND not-applied
+    // names whose folder file has another version, the folder mixes two runtime versions: one more Warning says so.
+    // N3: the own-file advice names the folder of each set file (a Redist set's files are in its Microsoft.VC14x.*
+    // sub-folders, not in the set's <ver>\<arch> source).
+    std::wstring VcRuntimeLines(size_t upto, bool abandoned)
+    {
+        const Job& j = *m_job;
+        struct Bad {
+            bool debug = false;
+            Res res = Res::NotRun;
+            std::wstring base;      // the file name
+            std::wstring srcDir;    // the folder of the set's file
+            std::wstring keptVer;   // the version of the folder's file of that name ("" = no such file / not read)
+            std::wstring text;
+        };
+        struct Applied {
+            bool debug = false;
+            std::wstring version;   // the set file's version
+        };
+        std::vector<std::wstring> order;
+        std::unordered_map<std::wstring, size_t> firstBad;   // lower name -> result index
+        std::unordered_set<std::wstring> applied;
+        std::vector<Applied> appliedFiles;   // in result order; written now, or the folder has them already (below)
+        for (size_t i = 0; i < j.results.size(); ++i) {
+            const SourceFile& f = m_list.files[m_sel.chosen[i]];
+            if (!f.vcSetReplaced && !f.vcSetAdded)
+                continue;
+            const std::wstring name = LowerName(f.path);
+            const FileResult& r = j.results[i];
+            const Res res = i < upto ? r.res : Res::NotRun;
+            if ((res == Res::Copied || res == Res::Overwritten) && (abandoned || !r.replaced)) {
+                if (applied.insert(name).second)
+                    appliedFiles.push_back(Applied{ IsDebugRuntimeName(f.path), f.version });
+            } else if (firstBad.emplace(name, i).second) {
+                order.push_back(name);
+            }
+        }
+        std::vector<Bad> bad;
+        for (const std::wstring& name : order) {
+            if (applied.count(name))
+                continue;
+            const size_t i = firstBad[name];
+            const FileResult& r = j.results[i];
+            const SourceFile& f = m_list.files[m_sel.chosen[i]];
+            const std::wstring base = util::BaseName(j.sources[i]);
+            Bad b;
+            b.debug = IsDebugRuntimeName(f.path);
+            b.res = i < upto ? r.res : Res::NotRun;
+            b.base = base;
+            b.srcDir = util::DirName(j.sources[i]);
+            // the file of that name in the folder now (what the program there loads)
+            std::wstring kept;
+            if (!abandoned) {
+                const std::wstring there = util::Combine(j.folder, base);
+                const std::wstring thereApi = util::ToFileApiPath(there);
+                if (PathExists(thereApi)) {
+                    const std::wstring ver = FileVersionText(there);
+                    WIN32_FILE_ATTRIBUTE_DATA a = {}, sa = {};
+                    if (!ver.empty() && ver == f.version &&
+                        ::GetFileAttributesExW(thereApi.c_str(), GetFileExInfoStandard, &a) &&
+                        ::GetFileAttributesExW(j.access[i].c_str(), GetFileExInfoStandard, &sa) &&
+                        a.nFileSizeHigh == sa.nFileSizeHigh && a.nFileSizeLow == sa.nFileSizeLow) {
+                        appliedFiles.push_back(Applied{ b.debug, f.version });
+                        continue;   // the folder has the set's file under its name already (same version and size)
+                    }
+                    b.keptVer = ver.empty() ? std::wstring(L"an unknown version") : ver;   // e.g. held open (Failed)
+                    const std::wstring blocker = FirstWin7Blocker(there);
+                    kept = L"; the folder keeps its " + base + (ver.empty() ? std::wstring() : L" " + ver) +
+                           (blocker.empty() ? std::wstring()
+                                            : L", which imports " + blocker +
+                                                  L" (newer than Windows 7): it will not run on Windows 7");
+                } else {
+                    kept = L"; the folder has no " + base;
+                }
+            }
+            switch (b.res) {
+            case Res::SkipExists:
+                b.text = L"skipped - a file of that name was already in the folder (\"Skip\")";
+                break;
+            case Res::SkipSameName:
+                b.text = L"skipped - an earlier file of this list with that name was copied (\"Skip\")";
+                break;
+            case Res::SkipIsSource:
+                b.text = L"skipped - the folder holds that file of the analysed program itself, which is never "
+                         L"overwritten (not even with \"Overwrite\")";
+                break;
+            case Res::Renamed:
+                b.text = L"copied as " + util::BaseName(r.target) + L", a name the program never loads";
+                break;
+            case Res::Failed:
+                b.text = L"the copy failed (see Failures)";
+                break;
+            case Res::Copied:
+            case Res::Overwritten:
+                b.text = L"overwritten later by another file of that name";
+                break;
+            case Res::Cancelled:
+            case Res::NotRun:
+                b.text = L"not copied (cancelled)";
+                break;
+            }
+            b.text = L"    " + base + L": " + b.text + kept + L"\r\n";
+            bad.push_back(std::move(b));
+        }
+        auto addUnique = [](std::vector<std::wstring>& v, const std::wstring& s) {
+            if (!s.empty() && std::find(v.begin(), v.end(), s) == v.end())
+                v.push_back(s);
+        };
+        std::wstring t;
+        for (const VcUsed& u : m_vcUsed) {
+            size_t n = 0;
+            bool overwriteHelps = false, ownFile = false, mixOverwriteHelps = false;
+            std::vector<std::wstring> setVers, keptVers;   // N1: the set's versions in the folder / the other versions
+            for (const Applied& a : appliedFiles)
+                if (a.debug == u.debug)
+                    addUnique(setVers, a.version);
+            for (const Bad& b : bad) {
+                if (b.debug != u.debug)
+                    continue;
+                ++n;
+                const bool ow = b.res == Res::SkipExists || b.res == Res::SkipSameName || b.res == Res::Renamed;
+                overwriteHelps = overwriteHelps || ow;
+                ownFile = ownFile || b.res == Res::SkipIsSource;
+                if (!b.keptVer.empty() && std::find(setVers.begin(), setVers.end(), b.keptVer) == setVers.end()) {
+                    addUnique(keptVers, b.keptVer);
+                    mixOverwriteHelps = mixOverwriteHelps || ow;
+                }
+            }
+            t += u.line;
+            if (n)
+                t += util::Format(L"; %zu file(s) not applied", n);
+            t += L"\r\n";
+            if (!n)
+                continue;
+            t += util::Format(L"Warning: %zu file(s) of the chosen VC++ %s runtime set were NOT written to the folder under "
+                              L"their own name, so the program there does not use them:\r\n", n,
+                              u.debug ? L"Debug" : L"Release");
+            for (const Bad& b : bad)
+                if (b.debug == u.debug)
+                    t += b.text;
+            if (!setVers.empty() && !keptVers.empty()) {
+                std::wstring vers;
+                for (const std::wstring& v : setVers)
+                    vers += (vers.empty() ? L"" : L", ") + v;
+                for (size_t k = 0; k < keptVers.size(); ++k)
+                    vers += (k + 1 == keptVers.size() ? L" and " : L", ") + keptVers[k];
+                const size_t count = setVers.size() + keptVers.size();
+                t += L"Warning: the folder now mixes " + (count == 2 ? std::wstring(L"two") : util::Format(L"%zu", count)) +
+                     L" VC++ " + (u.debug ? L"Debug" : L"Release") + L" runtime versions (" + vers +
+                     L") - the program may fail to start (on any Windows). Copy to another folder" +
+                     (mixOverwriteHelps ? L", or copy again with \"Overwrite\"" : L"") + L".\r\n";
+            }
+            if (overwriteHelps)
+                t += L"Warning: copy again with \"Overwrite\" to replace the files that are in the folder.\r\n";
+            if (ownFile) {
+                t += L"Warning: the analysed program's own files are never replaced: copy to another folder, or replace "
+                     L"them by hand with the chosen set's files:\r\n";
+                for (const Bad& b : bad)
+                    if (b.debug == u.debug && b.res == Res::SkipIsSource)
+                        t += L"    " + b.base + L" from " + b.srcDir + L"\r\n";
+            }
+        }
+        return t;
+    }
+
     // The summary. Results with an index >= 'upto' are counted / listed as not copied (Abandon: not final yet);
     // 'abandoned': the worker still runs - its 'replaced' flags and 'failure' are not read.
     std::wstring BuildReport(std::wstring* status, size_t upto, bool abandoned)
@@ -2181,6 +2483,7 @@ private:
 
         std::wstring t;
         t += L"Destination: " + j.folder + L"\r\n";
+        t += VcRuntimeLines(upto, abandoned);   // the VC++ runtime set(s) chosen in the runtime dialog
         t += util::Format(L"Copied: %zu\r\n", copied);
         t += util::Format(L"    overwritten: %zu\r\n    renamed: %zu\r\n", overwritten, renamed);
         t += util::Format(L"    VC/MFC runtime libraries: %zu\r\n", vcCopied);
@@ -2231,7 +2534,7 @@ private:
         if (m_list.ucrtdFwdMissing && UcrtdChosen(m_sel))
             t += kUcrtdMissingNote;
         const std::vector<Win7Hit> hits = Win7Hits(m_sel, copiedIdx);
-        bool vcAdvice = false, debugHit = false;
+        bool vcAdvice = false, debugHit = false, releaseHit = false;
         auto joinNames = [](const std::vector<std::wstring>& v) {
             std::wstring list;
             for (size_t k = 0; k < v.size() && k < 4; ++k)
@@ -2265,7 +2568,7 @@ private:
             const std::wstring lower = LowerName(f.path);
             if (lower != L"ucrtbase.dll" && lower != L"ucrtbased.dll") {
                 vcAdvice = true;
-                debugHit = debugHit || IsDebugRuntimeName(f.path);
+                (IsDebugRuntimeName(f.path) ? debugHit : releaseHit) = true;
             }
         }
         if (vcAdvice) {
@@ -2280,24 +2583,36 @@ private:
             }
             t += L"Note: for Windows 7 targets build with the v143 toolset (MSVC 14.4x or older) and deploy its VC++ "
                  L"runtime (14.4x or older).\r\n";
-            t += L"Note: replacing the copied runtime files by hand with the v143 (14.3x/14.4x) ones is safe only for a "
-                 L"program built with v143 (14.4x or older); a program built with v145 (14.5x) must be rebuilt with "
-                 L"v143.\r\n";
-            // T33j (review_T33 N3): the label is the version folder actually found (14.30 - 14.49), not a fixed "14.4x"
-            auto found = [](const std::wstring& ver, const wchar_t* what, const std::wstring& dir) {
-                return L"Note: v143 toolset (" + ver + L") " + what + L"runtime on this computer: " + dir + L"\r\n";
-            };
-            if (!m_list.vc143Dir.empty())
-                t += found(m_list.vc143Ver, L"", m_list.vc143Dir);
-            if (mfcCopied)
-                t += !m_list.vc143MfcDir.empty()
-                         ? found(m_list.vc143Ver, L"MFC ", m_list.vc143MfcDir)
-                         : std::wstring(L"Note: no v143 MFC runtime folder (Microsoft.VC143.MFC) was found on this "
-                                        L"computer.\r\n");
-            if (debugHit && !m_list.vc143DebugDir.empty())
-                t += found(m_list.vc143DebugVer, L"Debug ", m_list.vc143DebugDir);
-            if (mfcDebugCopied && !m_list.vc143DebugMfcDir.empty())
-                t += found(m_list.vc143DebugVer, L"Debug MFC ", m_list.vc143DebugMfcDir);
+            // the runtime dialog was shown: the sets of this computer were offered there - no manual replacement hints for
+            // that group (review_T36 S1: Release and Debug apart)
+            const bool releaseShown = VcShown(false), debugShown = VcShown(true);
+            if ((releaseHit && releaseShown) || (debugHit && debugShown))
+                t += L"Note: the VC++ runtime set was chosen in the runtime dialog; a Windows 7 compatible set (if this "
+                     L"computer has one) is offered there as \"Recommended\".\r\n";
+            if ((releaseHit && !releaseShown) || (debugHit && !debugShown)) {
+                t += L"Note: replacing the copied runtime files by hand with the v143 (14.3x/14.4x) ones is safe only for a "
+                     L"program built with v143 (14.4x or older); a program built with v145 (14.5x) must be rebuilt with "
+                     L"v143.\r\n";
+                // T33j (review_T33 N3): the label is the version folder actually found (14.30 - 14.49), not a fixed "14.4x"
+                auto found = [](const std::wstring& ver, const wchar_t* what, const std::wstring& dir) {
+                    return L"Note: v143 toolset (" + ver + L") " + what + L"runtime on this computer: " + dir + L"\r\n";
+                };
+                if (!releaseShown) {   // no dialog at all: exactly the lines of before
+                    if (!m_list.vc143Dir.empty())
+                        t += found(m_list.vc143Ver, L"", m_list.vc143Dir);
+                    if (mfcCopied)
+                        t += !m_list.vc143MfcDir.empty()
+                                 ? found(m_list.vc143Ver, L"MFC ", m_list.vc143MfcDir)
+                                 : std::wstring(L"Note: no v143 MFC runtime folder (Microsoft.VC143.MFC) was found on "
+                                                L"this computer.\r\n");
+                }
+                if (!debugShown) {
+                    if (debugHit && !m_list.vc143DebugDir.empty())
+                        t += found(m_list.vc143DebugVer, L"Debug ", m_list.vc143DebugDir);
+                    if (mfcDebugCopied && !m_list.vc143DebugMfcDir.empty())
+                        t += found(m_list.vc143DebugVer, L"Debug MFC ", m_list.vc143DebugMfcDir);
+                }
+            }
         }
         if (SystemChosen(copiedIdx))
             t += kSystemNote;
@@ -2343,6 +2658,8 @@ private:
                 t += kFwdTargetLabel;   // T34d (D1)
             else if (m_list.files[m_sel.chosen[i]].fwdDep)
                 t += kFwdDepLabel;   // T34f (D2)
+            else if (m_list.files[m_sel.chosen[i]].vcSetAdded)
+                t += L" (needed by the chosen VC++ runtime set)";
             if (showTarget)
                 t += L" -> " + util::BaseName(r.target);
             if (!abandoned && r.replaced)
@@ -2390,8 +2707,25 @@ private:
         return 0;
     }
 
-    const SourceList& m_list;
+    // a copy: Start replaces the VC++ runtime files by the set chosen in the runtime dialog (ApplyVcSet) before the
+    // worker starts; the summary then describes the files actually copied
+    SourceList m_list;
     const bool* m_closePending;
+    // the VC++ runtime choice (VcRuntimeSets.h): searched by Start only (VcChoicesFor) and cached for the
+    // selection 'm_vcKey', so a Start after a cancelled choice does not search again
+    std::vector<size_t> m_vcKey;
+    std::vector<VcChoice> m_vcChoices;
+    bool m_vcValid = false;
+    // the sets chosen in the runtime dialog(s) (empty: none shown; one per shown dialog, Release / Debug)
+    struct VcUsed {
+        bool debug = false;
+        std::wstring line;   // VcSetSummary
+    };
+    std::vector<VcUsed> m_vcUsed;
+    bool VcShown(bool debug) const
+    {
+        return std::any_of(m_vcUsed.begin(), m_vcUsed.end(), [debug](const VcUsed& u) { return u.debug == debug; });
+    }
     Phase m_phase = Phase::Options;
     Options m_opt;
     Selection m_sel;
@@ -2412,7 +2746,7 @@ Outcome Run(HWND owner, const SourceList& list, const bool* closePending) noexce
     Outcome out;
     if (closePending && *closePending)
         return out;   // the frame is closing: start nothing (T-EXIT)
-    INITCOMMONCONTROLSEX icc = { sizeof(icc), ICC_PROGRESS_CLASS };
+    INITCOMMONCONTROLSEX icc = { sizeof(icc), ICC_PROGRESS_CLASS | ICC_LISTVIEW_CLASSES };
     ::InitCommonControlsEx(&icc);
     try {
         CCopyDepsDlg dlg(list, closePending);

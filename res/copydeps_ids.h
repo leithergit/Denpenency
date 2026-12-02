@@ -21,3 +21,8 @@
 #define IDC_CD_REPORT           5016
 #define IDC_CD_COPYREPORT       5017
 #define IDC_CD_VCRUNTIME        5018   // T32a: "Include VC/MFC runtime libraries" (default on)
+// VC++ runtime choice dialog (VcRuntimeSets.cpp): shown when several versions of the VC++ 14.x runtime can be copied
+#define IDD_COPYDEPS_VCSET      5030
+#define IDC_CDV_INFO            5031   // explanation above the list (static)
+#define IDC_CDV_LIST            5032   // the candidate sets (ListView, report, single selection)
+#define IDC_CDV_DETAIL          5033   // details of the selected set (read-only multi-line edit)

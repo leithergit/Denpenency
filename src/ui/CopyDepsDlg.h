@@ -85,6 +85,13 @@
 //                 api-ms-win-core-* names newer than Windows 7 among its imports (SourceFile::win8Funcs /
 //                 newerApiSets). Preview and summary warn for the CHOSEN / copied files only; an API set name counts
 //                 only when no chosen file has that name (e.g. the SDK forwarder is copied too). Only a warning.
+//   * VC++ runtime choice = the VC++ 14.x runtime family (IsVc14RuntimeName) has one file name for every toolset from
+//                 VS 2015 to VS 2026, so this computer may have several versions of it (the program folder, System32 /
+//                 SysWOW64, the Redist folders of every Visual Studio installation). When the copy starts with the
+//                 VCRuntime option on and the chosen files contain family files, the candidate sets are collected and
+//                 checked (VcRuntimeSets.h); when two or more usable sets of different versions exist, a modal dialog
+//                 asks which one to copy (Release and Debug runtimes separately) and the chosen set's files replace the
+//                 graph's files of the family (SourceFile::vcSetReplaced / vcSetAdded). Otherwise nothing changes.
 // Selection (Select): the root only with Options::root (never counted as skipped otherwise); a vcRuntime file is decided
 // by Options::vcRuntime ONLY (the system rule never applies to it): off -> vcExcluded; on -> wrong bitness ->
 // vcWrongBitness; then delay-only (when !delay) -> delayExcluded; else chosen. Other files are excluded first as system
@@ -124,6 +131,7 @@
 #include <vector>
 
 class DepGraph;
+class PeFile;
 
 namespace CopyDepsDlg {
 
@@ -210,6 +218,44 @@ inline bool IsVcRuntimeName(std::wstring_view path)
     return false;
 }
 
+// A file of the VC++ 14.x runtime family (one name for VS 2015 - VS 2026 and later, so several versions of the same file
+// name may exist on one computer): IsVcRuntimeName and the name starts with vcruntime140, msvcp140, concrt140, vcomp140,
+// vcamp140, vccorlib140, mfc140 or mfcm140 (Release and Debug names, MFC language DLLs included). The UCRT (ucrtbase,
+// api-ms-win-crt-*) and the older runtimes (msvcr100, msvcp120, VC 2005/2008 WinSxS, ...) are not part of it.
+inline bool IsVc14RuntimeName(std::wstring_view path)
+{
+    if (!IsVcRuntimeName(path))
+        return false;
+    const size_t slash = path.find_last_of(L"\\/");
+    const std::wstring_view s = slash == std::wstring_view::npos ? path : path.substr(slash + 1);
+    static const wchar_t* const kPrefixes[] = { L"vcruntime140", L"msvcp140", L"concrt140", L"vcomp140",
+                                                L"vcamp140",     L"vccorlib140", L"mfc140", L"mfcm140" };
+    for (const wchar_t* p : kPrefixes) {
+        const size_t n = std::char_traits<wchar_t>::length(p);
+        if (s.size() <= n || (s[n] >= L'0' && s[n] <= L'9'))
+            continue;
+        bool same = true;
+        for (size_t i = 0; i < n && same; ++i) {
+            wchar_t c = s[i];
+            if (c >= L'A' && c <= L'Z')
+                c = static_cast<wchar_t>(c - L'A' + L'a');
+            same = c == p[i];
+        }
+        if (same)
+            return true;
+    }
+    return false;
+}
+
+// What the application's own modules (the root and every non-system, non-runtime module of the graph that the
+// application reaches) import from one VC++ 14.x runtime file (IsVc14RuntimeName). Used to check that a candidate
+// runtime set exports everything the application needs (VcRuntimeSets.h).
+struct VcImport {
+    std::wstring dll;                 // lower-case file name, e.g. "msvcp140.dll"
+    std::vector<std::string> names;   // functions imported by name (sorted, unique)
+    std::vector<WORD> ordinals;       // functions imported by ordinal (sorted, unique)
+};
+
 struct SourceFile {
     std::wstring path;        // full path as stored in the graph (redist: the SDK file)
     bool root = false;        // the analysed file itself
@@ -234,6 +280,11 @@ struct SourceFile {
     // fail" choice is made on the hits that remain after the suppressed API set names (Win7Hits in the .cpp).
     bool win8FuncStatic = false;
     std::vector<unsigned char> newerApiSetStatic;
+    // VC++ runtime choice (VcRuntimeSets.h): vcSetReplaced = the file was taken from the set chosen in the runtime dialog
+    // instead of the graph's file (path / version / Windows 7 check are those of the new file); vcSetAdded = a file the
+    // chosen set needs that the graph's files did not (e.g. vcruntime140_1.dll imported by the set's msvcp140.dll).
+    bool vcSetReplaced = false;
+    bool vcSetAdded = false;
 };
 
 struct SourceList {
@@ -259,6 +310,12 @@ struct SourceList {
     std::wstring vc143Dir, vc143MfcDir, vc143DebugDir, vc143DebugMfcDir;
     // T33j (review_T33 N3): the <ver> folder name (e.g. "14.44.35112") of vc143Dir / vc143DebugDir, shown as the label
     std::wstring vc143Ver, vc143DebugVer;
+    // VC++ 14.x runtime choice (VcRuntimeSets.h): the root's PE Machine, the imports of the application's own modules
+    // from the runtime family (by DLL, sorted by name) and the highest MSVC linker version (major * 100 + minor, e.g.
+    // 1444; 0 = unknown) among those modules that import a family file - the toolset the application was built with.
+    WORD rootMachine = 0;
+    std::vector<VcImport> vcImports;
+    unsigned appLinker = 0;
 };
 
 // T33b: Windows 7 check of the runtime files (BuildSourceList). Win8PlusFunction: the first Windows version that has
@@ -310,6 +367,20 @@ Selection Select(const SourceList& list, const Options& opt);   // may throw std
 
 // "name.dll", 2 -> "name (2).dll"; "name", 3 -> "name (3)". May throw std::bad_alloc.
 std::wstring RenamedName(const std::wstring& fileName, unsigned k);
+
+// Helpers of CopyDepsDlg.cpp that VcRuntimeSets.cpp shares (UI thread; read-only file system access; may throw
+// std::bad_alloc):
+//   VisualStudioRoots  - the Visual Studio installation folders of this computer (see the .cpp; Debug builds: the
+//                        test switch DW32_TEST_VS_ROOTS, VcRuntimeSets.h);
+//   ListDirs           - the sub-folder names of a folder ("." / ".." excluded);
+//   FileVersionText    - "14.44.35211.0" from VS_FIXEDFILEINFO ("" = none);
+//   CheckWin7          - the "Windows 7 check" above, into f.win8Funcs / f.newerApiSets (+ the *Static flags);
+//   IsDebugRuntimeName - ucrtbased, msvcp140d, vcruntime140_1d, mfc140ud, ... (not mfc140deu).
+std::vector<std::wstring> VisualStudioRoots();
+std::vector<std::wstring> ListDirs(const std::wstring& dir);
+std::wstring FileVersionText(const std::wstring& path);
+void CheckWin7(const PeFile& pe, SourceFile& f);
+bool IsDebugRuntimeName(const std::wstring& path);
 
 struct Outcome {
     bool ran = false;          // the copy was started (false: the dialog was closed before)

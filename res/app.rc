@@ -217,8 +217,8 @@ END
 // T26a: the StringFileInfo values are the ones the user entered in the VS resource editor on 2026-11-16
 // (product name "Dependencies"); T26d: the exe file name is Dependencies.exe too (vcxproj TargetName).
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,0,0,0
- PRODUCTVERSION 1,0,0,0
+ FILEVERSION 1,0,0,1
+ PRODUCTVERSION 1,0,0,1
  FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
 #ifdef _DEBUG
  FILEFLAGS VS_FF_DEBUG
@@ -235,12 +235,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "Dependencies project"
             VALUE "FileDescription",  "Dependencies - native Win32 dependency walker"
-            VALUE "FileVersion",      "1.0.0.0"
+            VALUE "FileVersion",      "1.0.0.1"
             VALUE "InternalName",     "Dependencies"
-            VALUE "LegalCopyright",   "Copyright (C) 2026"
+            VALUE "LegalCopyright",   "Leether Copyright (C) 2026"
             VALUE "OriginalFilename", "Dependencies.exe"
             VALUE "ProductName",      "Dependencies"
-            VALUE "ProductVersion",   "1.0.0.0"
+            VALUE "ProductVersion",   "1.0.0.1"
         END
     END
     BLOCK "VarFileInfo"

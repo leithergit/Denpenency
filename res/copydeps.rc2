@@ -35,3 +35,17 @@ BEGIN
     DEFPUSHBUTTON   "&Copy", IDOK, 209, 301, 54, 14
     PUSHBUTTON      "Cancel", IDCANCEL, 269, 301, 54, 14
 END
+
+// VC++ runtime choice (VcRuntimeSets.cpp): one row per candidate set of the VC++ 14.x runtime; OK uses the selected set,
+// Cancel / Esc / [x] start nothing. The ListView columns get a minimum in dialog units (MapDialogRect) and are widened to their text at run time.
+IDD_COPYDEPS_VCSET DIALOGEX 0, 0, 480, 244
+STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Choose the VC++ Runtime to Copy"
+FONT 9, "Segoe UI", 400, 0, 1
+BEGIN
+    LTEXT           "", IDC_CDV_INFO, 7, 7, 466, 44, SS_NOPREFIX
+    CONTROL         "", IDC_CDV_LIST, "SysListView32", LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOSORTHEADER | WS_BORDER | WS_TABSTOP, 7, 54, 466, 100
+    EDITTEXT        IDC_CDV_DETAIL, 7, 159, 466, 58, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON   "&Use Selected", IDOK, 355, 223, 60, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 421, 223, 52, 14
+END
